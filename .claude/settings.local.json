@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:strudel.cc)",
+      "WebFetch(domain:dough.strudel.cc)"
+    ]
+  }
+}
