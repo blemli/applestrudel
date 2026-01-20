@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/theme.dart';
 import '../models/strudel_state.dart';
@@ -11,6 +12,7 @@ import '../widgets/recipe_steps.dart';
 import '../widgets/idle_timer_bar.dart';
 import '../widgets/settings_drawer.dart';
 import '../widgets/strudel_webview.dart';
+import '../services/media_controls_service.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -23,16 +25,67 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<StrudelWebViewState> _webViewKey = GlobalKey<StrudelWebViewState>();
   final TextEditingController _codeController = TextEditingController();
+  final FocusNode _codeFocusNode = FocusNode();
   String _lastSavedCode = '';
   bool _isDirty = false;
+
+  // Default starter recipe
+  static const String _starterRecipe = '''stack(
+  // Bass
+  note("c1 ~ c1 ~ eb1 ~ c1 ~").slow(2).s("sawtooth").lpf(300).gain(0.6),
+  // Kick
+  s("bd*4").gain(0.8),
+  // Chords
+  note("<c3 eb3 g3> <bb2 d3 f3>").slow(4).s("sine").room(0.5).gain(0.4)
+).cps(120/120/2).play()''';
 
   @override
   void initState() {
     super.initState();
+    _codeController.text = _starterRecipe;
+    _lastSavedCode = _starterRecipe;
     _codeController.addListener(_onCodeChanged);
+    _initMediaControls();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(idleTimerProvider.notifier).start();
+      // Load starter recipe
+      ref.read(strudelProvider.notifier).setCode(_starterRecipe);
     });
+  }
+
+  void _initMediaControls() {
+    MediaControlsService.onPlay = () {
+      final hasCode = _codeController.text.trim().isNotEmpty;
+      if (hasCode) {
+        _webViewKey.currentState?.play();
+        ref.read(strudelProvider.notifier).setPlaying(true);
+      }
+    };
+
+    MediaControlsService.onPause = () {
+      _webViewKey.currentState?.pause();
+      ref.read(strudelProvider.notifier).setPlaying(false);
+    };
+
+    MediaControlsService.onPlayPause = () {
+      final isPlaying = ref.read(strudelProvider).isPlaying;
+      final hasCode = _codeController.text.trim().isNotEmpty;
+      if (isPlaying) {
+        _webViewKey.currentState?.pause();
+        ref.read(strudelProvider.notifier).setPlaying(false);
+      } else if (hasCode) {
+        _webViewKey.currentState?.play();
+        ref.read(strudelProvider.notifier).setPlaying(true);
+      }
+    };
+
+    MediaControlsService.onNext = () {
+      if (!_isDirty) {
+        ref.read(idleTimerProvider.notifier).forceAutoSelect();
+      }
+    };
+
+    MediaControlsService.initialize();
   }
 
   void _onCodeChanged() {
@@ -52,6 +105,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _saveCode() {
     final code = _codeController.text;
+    if (code.trim().isEmpty) return;
     _lastSavedCode = code;
     setState(() {
       _isDirty = false;
@@ -60,10 +114,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.read(idleTimerProvider.notifier).resume();
   }
 
+  void _discardChanges() {
+    _codeController.text = _lastSavedCode;
+    setState(() {
+      _isDirty = false;
+    });
+    ref.read(idleTimerProvider.notifier).resume();
+  }
+
   @override
   void dispose() {
     _codeController.removeListener(_onCodeChanged);
     _codeController.dispose();
+    _codeFocusNode.dispose();
     super.dispose();
   }
 
@@ -91,11 +154,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       CookbookColors.pencilPurple,
     ];
 
-    return Scaffold(
-      key: _scaffoldKey,
-      backgroundColor: CookbookColors.paper,
-      drawer: const SettingsDrawer(),
-      body: Stack(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+        // Handle Cmd+S (macOS) or Ctrl+S (Windows/Linux) to save
+        if (event.logicalKey == LogicalKeyboardKey.keyS &&
+            (HardwareKeyboard.instance.isMetaPressed ||
+             HardwareKeyboard.instance.isControlPressed)) {
+          if (_isDirty && _codeController.text.trim().isNotEmpty) {
+            _saveCode();
+          }
+          return KeyEventResult.handled;
+        }
+
+        // Handle media keys for play/pause
+        if (event.logicalKey == LogicalKeyboardKey.mediaPlayPause ||
+            event.logicalKey == LogicalKeyboardKey.mediaPlay ||
+            event.logicalKey == LogicalKeyboardKey.mediaPause) {
+          final isPlaying = ref.read(strudelProvider).isPlaying;
+          final hasCode = _codeController.text.trim().isNotEmpty;
+          if (isPlaying) {
+            _webViewKey.currentState?.pause();
+            ref.read(strudelProvider.notifier).setPlaying(false);
+          } else if (hasCode) {
+            _webViewKey.currentState?.play();
+            ref.read(strudelProvider.notifier).setPlaying(true);
+          }
+          return KeyEventResult.handled;
+        }
+
+        // Handle next track -> force auto-selection
+        if (event.logicalKey == LogicalKeyboardKey.mediaTrackNext) {
+          ref.read(idleTimerProvider.notifier).forceAutoSelect();
+          return KeyEventResult.handled;
+        }
+
+        // Handle space bar for play/pause (when not in text field)
+        if (event.logicalKey == LogicalKeyboardKey.space &&
+            !_codeFocusNode.hasFocus) {
+          final isPlaying = ref.read(strudelProvider).isPlaying;
+          final hasCode = _codeController.text.trim().isNotEmpty;
+          if (isPlaying) {
+            _webViewKey.currentState?.pause();
+            ref.read(strudelProvider.notifier).setPlaying(false);
+          } else if (hasCode) {
+            _webViewKey.currentState?.play();
+            ref.read(strudelProvider.notifier).setPlaying(true);
+          }
+          return KeyEventResult.handled;
+        }
+
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: CookbookColors.paper,
+        drawer: const SettingsDrawer(),
+        body: Stack(
         children: [
           // Background ruled lines
           Positioned.fill(
@@ -196,10 +313,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               code: strudelState.code,
               onPlayingChanged: (playing) {
                 ref.read(strudelProvider.notifier).setPlaying(playing);
+                MediaControlsService.setPlayingState(playing);
+                if (playing) {
+                  MediaControlsService.setNowPlaying(
+                    title: 'Live Composition',
+                    artist: 'Apple Strudel',
+                  );
+                }
               },
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -276,49 +401,81 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const Spacer(),
 
           // Play/pause button - big and prominent
-          GestureDetector(
-            onTap: () {
-              if (isPlaying) {
-                _webViewKey.currentState?.pause();
-                ref.read(idleTimerProvider.notifier).pause();
-              } else {
-                _webViewKey.currentState?.play();
-                ref.read(idleTimerProvider.notifier).resume();
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: isPlaying
-                    ? CookbookColors.pencilGreen.withValues(alpha: 0.15)
-                    : CookbookColors.paperDark,
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                  color: isPlaying
-                      ? CookbookColors.pencilGreen
-                      : CookbookColors.inkBrown.withValues(alpha: 0.3),
-                  width: 2,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: isPlaying ? CookbookColors.pencilGreen : CookbookColors.inkBrown,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isPlaying ? 'Pause' : 'Play',
-                    style: CookbookFonts.handwriting.copyWith(
-                      fontSize: 20,
-                      color: isPlaying ? CookbookColors.pencilGreen : CookbookColors.inkBrown,
+          Builder(
+            builder: (context) {
+              final hasCode = _codeController.text.trim().isNotEmpty;
+              final canPlay = hasCode && !isPlaying;
+              final canInteract = hasCode || isPlaying;
+
+              return GestureDetector(
+                onTap: canInteract ? () {
+                  if (isPlaying) {
+                    // ALWAYS stop music immediately
+                    _webViewKey.currentState?.pause();
+                    ref.read(strudelProvider.notifier).setPlaying(false);
+                    MediaControlsService.setPlayingState(false);
+                    if (!_isDirty) {
+                      ref.read(idleTimerProvider.notifier).pause();
+                    }
+                  } else if (hasCode) {
+                    _webViewKey.currentState?.play();
+                    ref.read(strudelProvider.notifier).setPlaying(true);
+                    MediaControlsService.setPlayingState(true);
+                    if (!_isDirty) {
+                      ref.read(idleTimerProvider.notifier).resume();
+                    }
+                  }
+                } : null,
+                child: MouseRegion(
+                  cursor: canInteract ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: !canInteract
+                          ? CookbookColors.paperDark.withValues(alpha: 0.5)
+                          : isPlaying
+                              ? CookbookColors.pencilGreen.withValues(alpha: 0.15)
+                              : CookbookColors.paperDark,
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(
+                        color: !canInteract
+                            ? CookbookColors.textMuted.withValues(alpha: 0.3)
+                            : isPlaying
+                                ? CookbookColors.pencilGreen
+                                : CookbookColors.inkBrown.withValues(alpha: 0.3),
+                        width: 2,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          color: !canInteract
+                              ? CookbookColors.textMuted
+                              : isPlaying
+                                  ? CookbookColors.pencilGreen
+                                  : CookbookColors.inkBrown,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          isPlaying ? 'Pause' : 'Play',
+                          style: CookbookFonts.handwriting.copyWith(
+                            fontSize: 20,
+                            color: !canInteract
+                                ? CookbookColors.textMuted
+                                : isPlaying
+                                    ? CookbookColors.pencilGreen
+                                    : CookbookColors.inkBrown,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -382,45 +539,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          children: [
-            // Waveform visualizer or flat line
-            Positioned.fill(
-              child: strudelState.isPlaying
-                  ? _WaveformVisualizer()
-                  : CustomPaint(
-                      painter: _FlatLinePainter(),
-                    ),
-            ),
-            // Playing indicator
-            if (strudelState.isPlaying)
-              Positioned(
-                top: 8,
-                right: 12,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: CookbookColors.pencilGreen,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'cooking...',
-                      style: CookbookFonts.cursive.copyWith(
-                        fontSize: 12,
-                        color: CookbookColors.pencilGreen,
-                      ),
-                    ),
-                  ],
-                ),
+        child: strudelState.isPlaying
+            ? _WaveformVisualizer()
+            : CustomPaint(
+                painter: _FlatLinePainter(),
               ),
-          ],
-        ),
       ),
     );
   }
@@ -432,18 +555,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _codeController.text = strudelState.code;
     }
 
+    final bool canSave = _isDirty && _codeController.text.trim().isNotEmpty;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       decoration: BoxDecoration(
         color: CookbookColors.paper,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: _isDirty
-              ? CookbookColors.pencilOrange.withValues(alpha: 0.5)
-              : CookbookColors.inkBrown.withValues(alpha: 0.2),
-          width: _isDirty ? 2 : 1,
-        ),
         boxShadow: [
           BoxShadow(
             color: CookbookColors.inkSmudge,
@@ -482,18 +601,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ],
               const Spacer(),
-              // Save button (only when dirty)
-              if (_isDirty)
+              // Cancel button (only when dirty)
+              if (_isDirty) ...[
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
-                    onTap: _saveCode,
+                    onTap: _discardChanges,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: CookbookColors.textMuted.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: CookbookColors.textMuted),
+                      ),
+                      child: Text(
+                        'Cancel',
+                        style: CookbookFonts.body.copyWith(
+                          fontSize: 12,
+                          color: CookbookColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Save button (only when dirty and not empty)
+                MouseRegion(
+                  cursor: canSave ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
+                  child: GestureDetector(
+                    onTap: canSave ? _saveCode : null,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: CookbookColors.pencilOrange.withValues(alpha: 0.15),
+                        color: canSave
+                            ? CookbookColors.pencilGreen.withValues(alpha: 0.15)
+                            : CookbookColors.textMuted.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: CookbookColors.pencilOrange),
+                        border: Border.all(
+                          color: canSave ? CookbookColors.pencilGreen : CookbookColors.textMuted,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -501,14 +647,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Icon(
                             Icons.save,
                             size: 16,
-                            color: CookbookColors.pencilOrange,
+                            color: canSave ? CookbookColors.pencilGreen : CookbookColors.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             'Save',
                             style: CookbookFonts.body.copyWith(
                               fontSize: 12,
-                              color: CookbookColors.pencilOrange,
+                              color: canSave ? CookbookColors.pencilGreen : CookbookColors.textMuted,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -517,37 +663,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
           Divider(color: CookbookColors.paperLines, height: 1),
-          const SizedBox(height: 8),
           Expanded(
-            child: strudelState.code.isEmpty && _codeController.text.isEmpty
-                ? Center(
-                    child: Text(
-                      'Your musical recipe will appear here...',
-                      style: CookbookFonts.cursive.copyWith(
-                        fontSize: 16,
-                        color: CookbookColors.textMuted,
-                      ),
-                    ),
-                  )
-                : TextField(
-                    controller: _codeController,
-                    maxLines: null,
-                    expands: true,
-                    style: CookbookFonts.typewriter.copyWith(
-                      fontSize: 11,
-                      height: 1.5,
-                      color: CookbookColors.inkBlack.withValues(alpha: 0.8),
-                    ),
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
+            child: TextField(
+              controller: _codeController,
+              focusNode: _codeFocusNode,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: CookbookFonts.typewriter.copyWith(
+                fontSize: 11,
+                height: 1.5,
+                color: CookbookColors.inkBlack.withValues(alpha: 0.8),
+              ),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                hintText: 'Enter your Strudel code here...',
+              ),
+            ),
           ),
         ],
       ),

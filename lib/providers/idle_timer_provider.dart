@@ -112,6 +112,12 @@ class IdleTimerNotifier extends StateNotifier<IdleTimerState> {
     reset();
   }
 
+  /// Force an immediate auto-selection (used for "next track" media key)
+  void forceAutoSelect() {
+    _autoSelect();
+    reset();
+  }
+
   void _autoSelect() {
     final categoryState = ref.read(categoryProvider);
     final options = categoryState.currentOptions;
