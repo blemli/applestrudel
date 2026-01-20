@@ -13,6 +13,7 @@ import '../widgets/recipe_steps.dart';
 import '../widgets/idle_timer_bar.dart';
 import '../widgets/settings_drawer.dart';
 import '../widgets/strudel_webview.dart';
+import '../widgets/welcome_modal.dart';
 import '../services/media_controls_service.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -43,6 +44,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   note("<c3 eb3 g3> <bb2 d3 f3>").slow(4).s("sine").room(0.5).gain(0.4)
 ).cps(120/120/2).play()''';
 
+  bool _welcomeShown = false;
+
   @override
   void initState() {
     super.initState();
@@ -54,7 +57,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(idleTimerProvider.notifier).start();
       // Load starter recipe
       ref.read(strudelProvider.notifier).setCode(_starterRecipe);
+      // Check if we need to show welcome modal
+      _checkShowWelcome();
     });
+  }
+
+  void _checkShowWelcome() {
+    final settings = ref.read(settingsProvider);
+    if (settings.isLoaded && !settings.hasApiKey && !_welcomeShown) {
+      _welcomeShown = true;
+      showWelcomeModal(context);
+    } else if (!settings.isLoaded) {
+      // Wait for settings to load
+      Future.delayed(const Duration(milliseconds: 100), _checkShowWelcome);
+    }
   }
 
   void _initMediaControls() {
@@ -273,21 +289,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           // Main content
           SafeArea(
-            child: Column(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header with logo and settings
-                _buildHeader(settings.hasApiKey, strudelState.isPlaying),
-
-                // Main content area - split layout
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Left side - Recipe Steps + Settings at bottom
+                SizedBox(
+                  width: 280,
+                  child: Column(
                     children: [
-                      // Left side - Recipe Steps
-                      SizedBox(
-                        width: 280,
+                      Expanded(
                         child: Container(
-                          margin: const EdgeInsets.all(16),
+                          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                           decoration: BoxDecoration(
                             color: CookbookColors.paper,
                             borderRadius: BorderRadius.circular(16),
@@ -308,48 +320,82 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                       ),
-
-                      // Right side - Visualization and choices
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              // Visualizer area (compact bar)
-                              SizedBox(
-                                height: 80,
-                                child: _buildVisualizerArea(strudelState),
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Code display (expanded)
-                              Expanded(
-                                child: _buildCodeDisplay(strudelState),
-                              ),
-
-                              const SizedBox(height: 24),
-
-                              // Choice buttons with integrated title
-                              _buildChoiceSection(
-                                categoryState,
-                                buttonColors,
-                                strudelState.isLoading,
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Timer bar
-                              const IdleTimerBar(),
-
-                              // Error display
-                              if (strudelState.error != null)
-                                _buildErrorDisplay(strudelState.error!),
-                            ],
+                      // Settings button at bottom
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            icon: Stack(
+                              children: [
+                                Icon(
+                                  Icons.settings,
+                                  color: CookbookColors.inkBrown.withValues(alpha: 0.6),
+                                  size: 24,
+                                ),
+                                if (!settings.hasApiKey)
+                                  Positioned(
+                                    right: 0,
+                                    top: 0,
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: const BoxDecoration(
+                                        color: CookbookColors.inkRed,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            onPressed: () {
+                              _scaffoldKey.currentState?.openDrawer();
+                            },
                           ),
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+                // Right side - Visualization and choices
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        // Visualizer area with play/pause button
+                        SizedBox(
+                          height: 80,
+                          child: _buildVisualizerWithControls(strudelState),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Code display (expanded)
+                        Expanded(
+                          child: _buildCodeDisplay(strudelState),
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // Choice buttons with integrated title
+                        _buildChoiceSection(
+                          categoryState,
+                          buttonColors,
+                          strudelState.isLoading,
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Timer bar
+                        const IdleTimerBar(),
+
+                        // Error display
+                        if (strudelState.error != null)
+                          _buildErrorDisplay(strudelState.error!),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -381,187 +427,103 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildHeader(bool hasApiKey, bool isPlaying) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Row(
-        children: [
-          // Settings button
-          IconButton(
-            icon: Stack(
-              children: [
-                Icon(
-                  Icons.settings,
-                  color: CookbookColors.inkBrown,
-                  size: 28,
-                ),
-                if (!hasApiKey)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: const BoxDecoration(
-                        color: CookbookColors.inkRed,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-              ],
+  Widget _buildVisualizerWithControls(StrudelState strudelState) {
+    final isPlaying = strudelState.isPlaying;
+    final hasCode = _codeController.text.trim().isNotEmpty;
+    final canInteract = hasCode || isPlaying;
+
+    return Row(
+      children: [
+        // Visualizer (expanded)
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              color: CookbookColors.paper,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: CookbookColors.inkBrown.withValues(alpha: 0.2),
+              ),
             ),
-            onPressed: () {
-              _scaffoldKey.currentState?.openDrawer();
-            },
-          ),
-
-          const Spacer(),
-
-          // Play/pause button - big and prominent
-          Builder(
-            builder: (context) {
-              final hasCode = _codeController.text.trim().isNotEmpty;
-              final canPlay = hasCode && !isPlaying;
-              final canInteract = hasCode || isPlaying;
-
-              return GestureDetector(
-                onTap: canInteract ? () {
-                  if (isPlaying) {
-                    // ALWAYS stop music immediately
-                    _webViewKey.currentState?.pause();
-                    ref.read(strudelProvider.notifier).setPlaying(false);
-                    MediaControlsService.setPlayingState(false);
-                    if (!_isDirty) {
-                      ref.read(idleTimerProvider.notifier).pause();
-                    }
-                  } else if (hasCode) {
-                    _webViewKey.currentState?.play();
-                    ref.read(strudelProvider.notifier).setPlaying(true);
-                    MediaControlsService.setPlayingState(true);
-                    if (!_isDirty) {
-                      ref.read(idleTimerProvider.notifier).resume();
-                    }
-                  }
-                } : null,
-                child: MouseRegion(
-                  cursor: canInteract ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: !canInteract
-                          ? CookbookColors.paperDark.withValues(alpha: 0.5)
-                          : isPlaying
-                              ? CookbookColors.pencilGreen.withValues(alpha: 0.15)
-                              : CookbookColors.paperDark,
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: !canInteract
-                            ? CookbookColors.textMuted.withValues(alpha: 0.3)
-                            : isPlaying
-                                ? CookbookColors.pencilGreen
-                                : CookbookColors.inkBrown.withValues(alpha: 0.3),
-                        width: 2,
-                      ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: isPlaying
+                  ? _WaveformVisualizer()
+                  : CustomPaint(
+                      painter: _FlatLinePainter(),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          color: !canInteract
-                              ? CookbookColors.textMuted
-                              : isPlaying
-                                  ? CookbookColors.pencilGreen
-                                  : CookbookColors.inkBrown,
-                          size: 32,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isPlaying ? 'Pause' : 'Play',
-                          style: CookbookFonts.handwriting.copyWith(
-                            fontSize: 20,
-                            color: !canInteract
-                                ? CookbookColors.textMuted
-                                : isPlaying
-                                    ? CookbookColors.pencilGreen
-                                    : CookbookColors.inkBrown,
-                          ),
-                        ),
-                      ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        // Play/Pause button
+        GestureDetector(
+          onTap: canInteract ? () {
+            if (isPlaying) {
+              _webViewKey.currentState?.pause();
+              ref.read(strudelProvider.notifier).setPlaying(false);
+              MediaControlsService.setPlayingState(false);
+              if (!_isDirty) {
+                ref.read(idleTimerProvider.notifier).pause();
+              }
+            } else if (hasCode) {
+              _webViewKey.currentState?.play();
+              ref.read(strudelProvider.notifier).setPlaying(true);
+              MediaControlsService.setPlayingState(true);
+              if (!_isDirty) {
+                ref.read(idleTimerProvider.notifier).resume();
+              }
+            }
+          } : null,
+          child: MouseRegion(
+            cursor: canInteract ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
+            child: Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: !canInteract
+                    ? CookbookColors.paperDark.withValues(alpha: 0.5)
+                    : isPlaying
+                        ? CookbookColors.pencilGreen.withValues(alpha: 0.15)
+                        : CookbookColors.paperDark,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: !canInteract
+                      ? CookbookColors.textMuted.withValues(alpha: 0.3)
+                      : isPlaying
+                          ? CookbookColors.pencilGreen
+                          : CookbookColors.inkBrown.withValues(alpha: 0.3),
+                  width: 2,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: !canInteract
+                        ? CookbookColors.textMuted
+                        : isPlaying
+                            ? CookbookColors.pencilGreen
+                            : CookbookColors.inkBrown,
+                    size: 36,
+                  ),
+                  Text(
+                    isPlaying ? 'Pause' : 'Play',
+                    style: CookbookFonts.handwriting.copyWith(
+                      fontSize: 14,
+                      color: !canInteract
+                          ? CookbookColors.textMuted
+                          : isPlaying
+                              ? CookbookColors.pencilGreen
+                              : CookbookColors.inkBrown,
                     ),
                   ),
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildIngredientPrompt(CategoryState categoryState) {
-    final categoryName = _formatCategoryName(categoryState.currentType.name);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      decoration: BoxDecoration(
-        color: CookbookColors.paperDark,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: CookbookColors.inkBrown.withValues(alpha: 0.3),
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            _getCategoryIcon(categoryState.currentType.name),
-            color: CookbookColors.pencilOrange,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Next ingredient:',
-                style: CookbookFonts.body.copyWith(
-                  fontSize: 12,
-                  color: CookbookColors.textMuted,
-                ),
-              ),
-              Text(
-                categoryName,
-                style: CookbookFonts.handwriting.copyWith(
-                  fontSize: 24,
-                  color: CookbookColors.inkBlue,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVisualizerArea(StrudelState strudelState) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: CookbookColors.paper,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: CookbookColors.inkBrown.withValues(alpha: 0.2),
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: strudelState.isPlaying
-            ? _WaveformVisualizer()
-            : CustomPaint(
-                painter: _FlatLinePainter(),
-              ),
-      ),
+      ],
     );
   }
 

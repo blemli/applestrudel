@@ -48,19 +48,41 @@ class SettingsState {
 class SettingsNotifier extends StateNotifier<SettingsState> {
   static const _apiKeyKey = 'claude_api_key';
   static const _autoSelectKey = 'auto_select_minutes';
+  static const _creditsUsedKey = 'credits_used_today';
+  static const _dailyLimitKey = 'daily_limit';
+  static const _lastResetDateKey = 'last_reset_date';
 
   SettingsNotifier() : super(SettingsState.initial) {
     _loadSettings();
+  }
+
+  String get _todayDate {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final apiKey = prefs.getString(_apiKeyKey);
     final autoSelectMinutes = prefs.getInt(_autoSelectKey) ?? 2;
+    final dailyLimit = prefs.getDouble(_dailyLimitKey) ?? 1.0;
+    final lastResetDate = prefs.getString(_lastResetDateKey);
+    var creditsUsed = prefs.getDouble(_creditsUsedKey) ?? 0.0;
+
+    // Reset credits if it's a new day
+    if (lastResetDate != _todayDate) {
+      creditsUsed = 0.0;
+      await prefs.setDouble(_creditsUsedKey, 0.0);
+      await prefs.setString(_lastResetDateKey, _todayDate);
+    }
+
     state = state.copyWith(
       apiKey: apiKey,
       autoSelectMinutes: autoSelectMinutes,
       isLoaded: true,
+      creditsUsedToday: creditsUsed,
+      dailyLimit: dailyLimit,
+      lastResetDate: _todayDate,
     );
   }
 
@@ -80,6 +102,39 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_autoSelectKey, minutes);
     state = state.copyWith(autoSelectMinutes: minutes);
+  }
+
+  Future<void> setDailyLimit(double limit) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_dailyLimitKey, limit);
+    state = state.copyWith(dailyLimit: limit);
+  }
+
+  Future<void> addCreditsUsed(double amount) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // Check if we need to reset for a new day
+    final lastReset = prefs.getString(_lastResetDateKey);
+    double currentCredits = state.creditsUsedToday;
+
+    if (lastReset != _todayDate) {
+      currentCredits = 0.0;
+      await prefs.setString(_lastResetDateKey, _todayDate);
+    }
+
+    final newTotal = currentCredits + amount;
+    await prefs.setDouble(_creditsUsedKey, newTotal);
+    state = state.copyWith(
+      creditsUsedToday: newTotal,
+      lastResetDate: _todayDate,
+    );
+  }
+
+  Future<void> resetCreditsUsed() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_creditsUsedKey, 0.0);
+    await prefs.setString(_lastResetDateKey, _todayDate);
+    state = state.copyWith(creditsUsedToday: 0.0, lastResetDate: _todayDate);
   }
 }
 

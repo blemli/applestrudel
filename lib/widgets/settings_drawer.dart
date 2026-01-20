@@ -206,6 +206,96 @@ class _SettingsDrawerState extends ConsumerState<SettingsDrawer> {
                     ),
                   ),
 
+                  const SizedBox(height: 24),
+
+                  // Credit Usage Section
+                  _buildSection(
+                    title: 'Credit Usage',
+                    subtitle: 'Today\'s API costs',
+                    icon: Icons.attach_money,
+                    accentColor: CookbookColors.pencilPurple,
+                    child: Column(
+                      children: [
+                        // Usage bar
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: (settings.creditsUsedToday / settings.dailyLimit).clamp(0.0, 1.0),
+                            backgroundColor: CookbookColors.paperLines.withValues(alpha: 0.5),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              settings.isOverLimit
+                                  ? CookbookColors.inkRed
+                                  : CookbookColors.pencilPurple,
+                            ),
+                            minHeight: 8,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '\$${settings.creditsUsedToday.toStringAsFixed(4)}',
+                              style: CookbookFonts.handwriting.copyWith(
+                                color: settings.isOverLimit
+                                    ? CookbookColors.inkRed
+                                    : CookbookColors.pencilPurple,
+                                fontSize: 24,
+                              ),
+                            ),
+                            Text(
+                              'of \$${settings.dailyLimit.toStringAsFixed(2)} limit',
+                              style: CookbookFonts.body.copyWith(
+                                color: CookbookColors.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        // Daily limit slider
+                        Row(
+                          children: [
+                            Text(
+                              '\$0.50',
+                              style: CookbookFonts.body.copyWith(
+                                color: CookbookColors.textMuted,
+                                fontSize: 10,
+                              ),
+                            ),
+                            Expanded(
+                              child: Slider(
+                                value: settings.dailyLimit,
+                                min: 0.50,
+                                max: 10.0,
+                                divisions: 19,
+                                label: '\$${settings.dailyLimit.toStringAsFixed(2)}',
+                                onChanged: (value) {
+                                  ref.read(settingsProvider.notifier)
+                                      .setDailyLimit(value);
+                                },
+                              ),
+                            ),
+                            Text(
+                              '\$10',
+                              style: CookbookFonts.body.copyWith(
+                                color: CookbookColors.textMuted,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'Daily limit: \$${settings.dailyLimit.toStringAsFixed(2)}',
+                          style: CookbookFonts.body.copyWith(
+                            color: CookbookColors.textMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
                   const Spacer(),
 
                   // About Section

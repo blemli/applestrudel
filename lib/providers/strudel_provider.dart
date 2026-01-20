@@ -16,6 +16,12 @@ class StrudelNotifier extends StateNotifier<StrudelState> {
       return;
     }
 
+    // Check daily limit
+    if (settings.isOverLimit) {
+      state = state.copyWith(error: 'Daily credit limit reached (\$${settings.dailyLimit.toStringAsFixed(2)}). Reset tomorrow or increase limit in settings.');
+      return;
+    }
+
     final newContext = state.context.withChoice(category, choice);
     state = state.copyWith(
       isLoading: true,
@@ -25,14 +31,17 @@ class StrudelNotifier extends StateNotifier<StrudelState> {
 
     try {
       final claude = ClaudeService(apiKey: settings.apiKey!);
-      final newCode = await claude.generateStrudelCode(
+      final result = await claude.generateStrudelCode(
         currentCode: state.code,
         context: newContext,
         latestCategory: category,
         latestChoice: choice,
       );
 
-      state = state.withNewCode(newCode).copyWith(
+      // Track credits used
+      await ref.read(settingsProvider.notifier).addCreditsUsed(result.costUsd);
+
+      state = state.withNewCode(result.code).copyWith(
         isLoading: false,
         isPlaying: true,
       );

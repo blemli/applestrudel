@@ -3,13 +3,32 @@ import 'package:http/http.dart' as http;
 import '../models/strudel_state.dart';
 import '../models/category.dart';
 
+/// Result from Claude API including code and cost
+class ClaudeResult {
+  final String code;
+  final double costUsd;
+  final int inputTokens;
+  final int outputTokens;
+
+  ClaudeResult({
+    required this.code,
+    required this.costUsd,
+    required this.inputTokens,
+    required this.outputTokens,
+  });
+}
+
 class ClaudeService {
   final String apiKey;
   static const _baseUrl = 'https://api.anthropic.com/v1/messages';
 
+  // Claude Sonnet 4 pricing (per million tokens)
+  static const _inputPricePerMillion = 3.0;
+  static const _outputPricePerMillion = 15.0;
+
   ClaudeService({required this.apiKey});
 
-  Future<String> generateStrudelCode({
+  Future<ClaudeResult> generateStrudelCode({
     required String currentCode,
     required MusicContext context,
     required CategoryType latestCategory,
@@ -45,7 +64,22 @@ class ClaudeService {
     final data = jsonDecode(response.body);
     final content = data['content'][0]['text'] as String;
 
-    return _extractCode(content);
+    // Extract usage info
+    final usage = data['usage'] as Map<String, dynamic>?;
+    final inputTokens = usage?['input_tokens'] as int? ?? 0;
+    final outputTokens = usage?['output_tokens'] as int? ?? 0;
+
+    // Calculate cost
+    final inputCost = (inputTokens / 1000000) * _inputPricePerMillion;
+    final outputCost = (outputTokens / 1000000) * _outputPricePerMillion;
+    final totalCost = inputCost + outputCost;
+
+    return ClaudeResult(
+      code: _extractCode(content),
+      costUsd: totalCost,
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
+    );
   }
 
   String _buildPrompt({
