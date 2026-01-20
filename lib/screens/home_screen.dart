@@ -22,13 +22,49 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<StrudelWebViewState> _webViewKey = GlobalKey<StrudelWebViewState>();
+  final TextEditingController _codeController = TextEditingController();
+  String _lastSavedCode = '';
+  bool _isDirty = false;
 
   @override
   void initState() {
     super.initState();
+    _codeController.addListener(_onCodeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(idleTimerProvider.notifier).start();
     });
+  }
+
+  void _onCodeChanged() {
+    final isDirty = _codeController.text != _lastSavedCode;
+    if (isDirty != _isDirty) {
+      setState(() {
+        _isDirty = isDirty;
+      });
+      // Pause auto-selection while dirty
+      if (_isDirty) {
+        ref.read(idleTimerProvider.notifier).pause();
+      } else {
+        ref.read(idleTimerProvider.notifier).resume();
+      }
+    }
+  }
+
+  void _saveCode() {
+    final code = _codeController.text;
+    _lastSavedCode = code;
+    setState(() {
+      _isDirty = false;
+    });
+    ref.read(strudelProvider.notifier).setCode(code);
+    ref.read(idleTimerProvider.notifier).resume();
+  }
+
+  @override
+  void dispose() {
+    _codeController.removeListener(_onCodeChanged);
+    _codeController.dispose();
+    super.dispose();
   }
 
   void _onChoiceSelected(String choice) {
@@ -390,6 +426,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildCodeDisplay(StrudelState strudelState) {
+    // Sync controller with generated code (only when NOT dirty)
+    if (!_isDirty && strudelState.code != _lastSavedCode && strudelState.code.isNotEmpty) {
+      _lastSavedCode = strudelState.code;
+      _codeController.text = strudelState.code;
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -397,7 +439,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         color: CookbookColors.paper,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: CookbookColors.inkBrown.withValues(alpha: 0.2),
+          color: _isDirty
+              ? CookbookColors.pencilOrange.withValues(alpha: 0.5)
+              : CookbookColors.inkBrown.withValues(alpha: 0.2),
+          width: _isDirty ? 2 : 1,
         ),
         boxShadow: [
           BoxShadow(
@@ -425,13 +470,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: CookbookColors.inkBrown,
                 ),
               ),
+              if (_isDirty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '(edited)',
+                  style: CookbookFonts.body.copyWith(
+                    fontSize: 11,
+                    color: CookbookColors.pencilOrange,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              // Save button (only when dirty)
+              if (_isDirty)
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: _saveCode,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: CookbookColors.pencilOrange.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: CookbookColors.pencilOrange),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.save,
+                            size: 16,
+                            color: CookbookColors.pencilOrange,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Save',
+                            style: CookbookFonts.body.copyWith(
+                              fontSize: 12,
+                              color: CookbookColors.pencilOrange,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 8),
           Divider(color: CookbookColors.paperLines, height: 1),
           const SizedBox(height: 8),
           Expanded(
-            child: strudelState.code.isEmpty
+            child: strudelState.code.isEmpty && _codeController.text.isEmpty
                 ? Center(
                     child: Text(
                       'Your musical recipe will appear here...',
@@ -441,14 +533,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                   )
-                : SingleChildScrollView(
-                    child: Text(
-                      strudelState.code,
-                      style: CookbookFonts.typewriter.copyWith(
-                        fontSize: 11,
-                        height: 1.5,
-                        color: CookbookColors.inkBlack.withValues(alpha: 0.7),
-                      ),
+                : TextField(
+                    controller: _codeController,
+                    maxLines: null,
+                    expands: true,
+                    style: CookbookFonts.typewriter.copyWith(
+                      fontSize: 11,
+                      height: 1.5,
+                      color: CookbookColors.inkBlack.withValues(alpha: 0.8),
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
                     ),
                   ),
           ),
