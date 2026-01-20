@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Strudel Engine</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    #strudel-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="strudel-container"></div>
+
+  <script type="module">
+    import { repl, controls } from 'https://strudel.cc/latest/strudel.mjs';
+
+    let currentRepl = null;
+    let isPlaying = false;
+
+    window.initStrudel = async function() {
+      try {
+        currentRepl = await repl({
+          defaultOutput: controls({ id: 'strudel-container' }),
+          editPattern: (pat) => pat.scope(),
+        });
+        console.log('Strudel initialized');
+        return true;
+      } catch (e) {
+        console.error('Strudel init error:', e);
+        return false;
+      }
+    };
+
+    window.updateCode = async function(code) {
+      if (!currentRepl) {
+        await window.initStrudel();
+      }
+      try {
+        await currentRepl.evaluate(code);
+        if (!isPlaying) {
+          currentRepl.start();
+          isPlaying = true;
+        }
+        console.log('Code updated successfully');
+        return true;
+      } catch (e) {
+        console.error('Code evaluation error:', e);
+        return false;
+      }
+    };
+
+    window.play = function() {
+      if (currentRepl) {
+        currentRepl.start();
+        isPlaying = true;
+      }
+    };
+
+    window.stop = function() {
+      if (currentRepl) {
+        currentRepl.stop();
+        isPlaying = false;
+      }
+    };
+
+    window.getIsPlaying = function() {
+      return isPlaying;
+    };
+
+    // Auto-init on load
+    window.initStrudel();
+  </script>
+</body>
+</html>

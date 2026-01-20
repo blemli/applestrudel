@@ -1,0 +1,1 @@
+ /Users/stephan/git/apple-strudel/.dart_tool/flutter_build/7ae32cce05a1b797d492681ecd2114f6/native_assets.json: 

@@ -1,0 +1,35 @@
+name: apple_strudel
+description: "AI-powered live coding music app with Strudel.cc"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.4.9
+  http: ^1.1.0
+  shared_preferences: ^2.2.2
+  path_provider: ^2.1.1
+  google_fonts: ^6.1.0
+  webview_flutter: ^4.10.0
+  webview_flutter_wkwebview: ^3.16.3
+  flutter_inappwebview: ^6.1.5
+  shelf: ^1.4.1
+  shelf_static: ^1.1.2
+  shelf_proxy: ^1.0.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+    - assets/strudel/
+    - assets/images/

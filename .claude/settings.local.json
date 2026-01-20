@@ -3,7 +3,9 @@
     "allow": [
       "WebSearch",
       "WebFetch(domain:strudel.cc)",
-      "WebFetch(domain:dough.strudel.cc)"
+      "WebFetch(domain:dough.strudel.cc)",
+      "Bash(flutter create:*)",
+      "Bash(flutter pub get:*)"
     ]
   }
 }

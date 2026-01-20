@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Apple Strudel - AI-powered live coding music">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Apple Strudel">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Apple Strudel</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0a0a0f;
+    }
+
+    #strudel-audio-engine {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Hidden container for Strudel audio engine -->
+  <div id="strudel-audio-engine"></div>
+
+  <!-- Strudel.cc engine -->
+  <script type="module">
+    import { repl } from 'https://strudel.cc/latest/strudel.mjs';
+
+    let strudelRepl = null;
+    let isPlaying = false;
+    let isInitialized = false;
+
+    // Initialize Strudel
+    window.initStrudel = async function() {
+      if (isInitialized) return true;
+
+      try {
+        strudelRepl = await repl({
+          defaultOutput: document.getElementById('strudel-audio-engine'),
+          editPattern: (pat) => pat,
+        });
+        isInitialized = true;
+        console.log('[Strudel] Initialized successfully');
+        return true;
+      } catch (e) {
+        console.error('[Strudel] Init error:', e);
+        return false;
+      }
+    };
+
+    // Update code and play
+    window.updateStrudelCode = async function(code) {
+      console.log('[Strudel] Updating code:', code.substring(0, 50) + '...');
+
+      if (!isInitialized) {
+        const success = await window.initStrudel();
+        if (!success) {
+          console.error('[Strudel] Failed to initialize');
+          return false;
+        }
+      }
+
+      try {
+        await strudelRepl.evaluate(code);
+        if (!isPlaying) {
+          strudelRepl.start();
+          isPlaying = true;
+        }
+        console.log('[Strudel] Code updated, playing:', isPlaying);
+        return true;
+      } catch (e) {
+        console.error('[Strudel] Evaluation error:', e);
+        return false;
+      }
+    };
+
+    // Start playback
+    window.startStrudel = function() {
+      if (strudelRepl && !isPlaying) {
+        strudelRepl.start();
+        isPlaying = true;
+        console.log('[Strudel] Started');
+      }
+    };
+
+    // Stop playback
+    window.stopStrudel = function() {
+      if (strudelRepl && isPlaying) {
+        strudelRepl.stop();
+        isPlaying = false;
+        console.log('[Strudel] Stopped');
+      }
+    };
+
+    // Toggle playback
+    window.toggleStrudel = function() {
+      if (isPlaying) {
+        window.stopStrudel();
+      } else {
+        window.startStrudel();
+      }
+      return isPlaying;
+    };
+
+    // Get playing state
+    window.isStrudelPlaying = function() {
+      return isPlaying;
+    };
+
+    // Get initialization state
+    window.isStrudelInitialized = function() {
+      return isInitialized;
+    };
+
+    console.log('[Strudel] Module loaded, ready for initialization');
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
