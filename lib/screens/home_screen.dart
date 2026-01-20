@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final FocusNode _codeFocusNode = FocusNode();
   String _lastSavedCode = '';
   bool _isDirty = false;
+  bool _isValid = true;
+  String? _validationError;
+  Timer? _validationTimer;
 
   // Default starter recipe
   static const String _starterRecipe = '''stack(
@@ -101,11 +105,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.read(idleTimerProvider.notifier).resume();
       }
     }
+
+    // Debounced validation
+    _validationTimer?.cancel();
+    _validationTimer = Timer(const Duration(milliseconds: 300), _validateCode);
+  }
+
+  Future<void> _validateCode() async {
+    final code = _codeController.text;
+    if (code.trim().isEmpty) {
+      setState(() {
+        _isValid = false;
+        _validationError = 'Code is empty';
+      });
+      return;
+    }
+
+    final result = await _webViewKey.currentState?.validateCode(code) ??
+        _localValidate(code);
+
+    setState(() {
+      _isValid = result['valid'] == true;
+      _validationError = result['error'] as String?;
+    });
+  }
+
+  Map<String, dynamic> _localValidate(String code) {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) {
+      return {'valid': false, 'error': 'Code is empty'};
+    }
+    if (!trimmed.endsWith('.play()')) {
+      return {'valid': false, 'error': 'Code should end with .play()'};
+    }
+    return {'valid': true, 'error': null};
   }
 
   void _saveCode() {
     final code = _codeController.text;
-    if (code.trim().isEmpty) return;
+    if (code.trim().isEmpty || !_isValid) return;
     _lastSavedCode = code;
     setState(() {
       _isDirty = false;
@@ -118,12 +156,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _codeController.text = _lastSavedCode;
     setState(() {
       _isDirty = false;
+      _isValid = true;
+      _validationError = null;
     });
     ref.read(idleTimerProvider.notifier).resume();
   }
 
   @override
   void dispose() {
+    _validationTimer?.cancel();
     _codeController.removeListener(_onCodeChanged);
     _codeController.dispose();
     _codeFocusNode.dispose();
@@ -204,6 +245,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ref.read(strudelProvider.notifier).setPlaying(true);
           }
           return KeyEventResult.handled;
+        }
+
+        // Handle Escape to cancel editing and unfocus
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          if (_codeFocusNode.hasFocus) {
+            if (_isDirty) {
+              _discardChanges();
+            }
+            _codeFocusNode.unfocus();
+            return KeyEventResult.handled;
+          }
         }
 
         return KeyEventResult.ignored;
@@ -339,7 +391,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: Stack(
               children: [
                 Icon(
-                  Icons.menu_book,
+                  Icons.settings,
                   color: CookbookColors.inkBrown,
                   size: 28,
                 ),
@@ -361,41 +413,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onPressed: () {
               _scaffoldKey.currentState?.openDrawer();
             },
-          ),
-
-          const Spacer(),
-
-          // Logo/Title
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Logo image
-              Image.asset(
-                'assets/images/logo.png',
-                height: 64,
-                filterQuality: FilterQuality.high,
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Apple Strudel',
-                    style: CookbookFonts.display.copyWith(
-                      fontSize: 28,
-                      color: CookbookColors.inkBrown,
-                    ),
-                  ),
-                  Text(
-                    'a musical recipe',
-                    style: CookbookFonts.cursive.copyWith(
-                      fontSize: 14,
-                      color: CookbookColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ),
 
           const Spacer(),
@@ -553,9 +570,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!_isDirty && strudelState.code != _lastSavedCode && strudelState.code.isNotEmpty) {
       _lastSavedCode = strudelState.code;
       _codeController.text = strudelState.code;
+      // Reset validation for AI-generated code
+      _isValid = true;
+      _validationError = null;
     }
 
-    final bool canSave = _isDirty && _codeController.text.trim().isNotEmpty;
+    final bool canSave = _isDirty && _codeController.text.trim().isNotEmpty && _isValid;
+    final bool showError = _isDirty && !_isValid;
 
     return Container(
       width: double.infinity,
@@ -563,10 +584,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       decoration: BoxDecoration(
         color: CookbookColors.paper,
         borderRadius: BorderRadius.circular(12),
+        border: showError
+            ? Border.all(color: CookbookColors.inkRed, width: 2)
+            : null,
         boxShadow: [
           BoxShadow(
-            color: CookbookColors.inkSmudge,
-            blurRadius: 4,
+            color: showError
+                ? CookbookColors.inkRed.withValues(alpha: 0.3)
+                : CookbookColors.inkSmudge,
+            blurRadius: showError ? 8 : 4,
             offset: const Offset(1, 2),
           ),
         ],
@@ -592,10 +618,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (_isDirty) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '(edited)',
+                  showError ? '⚠ $_validationError' : '(edited)',
                   style: CookbookFonts.body.copyWith(
                     fontSize: 11,
-                    color: CookbookColors.pencilOrange,
+                    color: showError ? CookbookColors.inkRed : CookbookColors.pencilOrange,
                     fontStyle: FontStyle.italic,
                   ),
                 ),
@@ -667,7 +693,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Divider(color: CookbookColors.paperLines, height: 1),
           Expanded(
             child: TextField(
               controller: _codeController,
@@ -682,6 +707,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               decoration: const InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(vertical: 12),
                 hintText: 'Enter your Strudel code here...',
               ),
@@ -700,15 +727,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final categoryName = _formatCategoryName(categoryState.currentType.name);
     final options = categoryState.currentOptions;
 
-    return Container(
+    return Padding(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: CookbookColors.paperDark,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: CookbookColors.inkBrown.withValues(alpha: 0.2),
-        ),
-      ),
       child: Column(
         children: [
           // Title row

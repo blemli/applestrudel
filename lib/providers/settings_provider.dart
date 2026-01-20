@@ -5,28 +5,42 @@ class SettingsState {
   final String? apiKey;
   final int autoSelectMinutes;
   final bool isLoaded;
+  final double creditsUsedToday;
+  final double dailyLimit;
+  final String? lastResetDate;
 
   const SettingsState({
     this.apiKey,
     this.autoSelectMinutes = 2,
     this.isLoaded = false,
+    this.creditsUsedToday = 0.0,
+    this.dailyLimit = 1.0, // $1.00 default daily limit
+    this.lastResetDate,
   });
 
   SettingsState copyWith({
     String? apiKey,
     int? autoSelectMinutes,
     bool? isLoaded,
+    double? creditsUsedToday,
+    double? dailyLimit,
+    String? lastResetDate,
     bool clearApiKey = false,
   }) {
     return SettingsState(
       apiKey: clearApiKey ? null : (apiKey ?? this.apiKey),
       autoSelectMinutes: autoSelectMinutes ?? this.autoSelectMinutes,
       isLoaded: isLoaded ?? this.isLoaded,
+      creditsUsedToday: creditsUsedToday ?? this.creditsUsedToday,
+      dailyLimit: dailyLimit ?? this.dailyLimit,
+      lastResetDate: lastResetDate ?? this.lastResetDate,
     );
   }
 
   bool get hasApiKey => apiKey != null && apiKey!.isNotEmpty;
   int get autoSelectSeconds => autoSelectMinutes * 60;
+  bool get isOverLimit => creditsUsedToday >= dailyLimit;
+  double get remainingCredits => (dailyLimit - creditsUsedToday).clamp(0.0, dailyLimit);
 
   static const initial = SettingsState();
 }

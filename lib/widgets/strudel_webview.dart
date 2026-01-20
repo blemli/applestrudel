@@ -199,4 +199,87 @@ class StrudelWebViewState extends State<StrudelWebView> {
       await _controller!.evaluateJavascript(source: 'stopAll()');
     }
   }
+
+  /// Validates Strudel code without executing it
+  /// Returns a map with 'valid' (bool) and 'error' (String?)
+  Future<Map<String, dynamic>> validateCode(String code) async {
+    if (_controller == null || !_isReady) {
+      // Fallback validation without WebView
+      return _localValidate(code);
+    }
+
+    try {
+      final escapedCode = code
+          .replaceAll('\\', '\\\\')
+          .replaceAll('`', '\\`')
+          .replaceAll('\$', '\\\$');
+
+      final result = await _controller!.evaluateJavascript(
+        source: 'JSON.stringify(validateCode(`$escapedCode`))',
+      );
+
+      if (result != null) {
+        final decoded = result.toString();
+        // Remove surrounding quotes if present
+        final jsonStr = decoded.startsWith('"') && decoded.endsWith('"')
+            ? decoded.substring(1, decoded.length - 1).replaceAll('\\"', '"')
+            : decoded;
+        final Map<String, dynamic> parsed = Map<String, dynamic>.from(
+          Uri.decodeFull(jsonStr).contains('{')
+              ? _parseJson(jsonStr)
+              : {'valid': false, 'error': 'Parse error'},
+        );
+        return parsed;
+      }
+    } catch (e) {
+      debugPrint('[Strudel] Validation error: $e');
+    }
+
+    return _localValidate(code);
+  }
+
+  Map<String, dynamic> _parseJson(String json) {
+    try {
+      // Simple JSON parsing for {valid: bool, error: string}
+      final validMatch = RegExp(r'"valid"\s*:\s*(true|false)').firstMatch(json);
+      final errorMatch = RegExp(r'"error"\s*:\s*"([^"]*)"').firstMatch(json);
+      final errorNullMatch = RegExp(r'"error"\s*:\s*null').firstMatch(json);
+
+      return {
+        'valid': validMatch?.group(1) == 'true',
+        'error': errorNullMatch != null ? null : errorMatch?.group(1),
+      };
+    } catch (e) {
+      return {'valid': false, 'error': 'Parse error'};
+    }
+  }
+
+  Map<String, dynamic> _localValidate(String code) {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) {
+      return {'valid': false, 'error': 'Code is empty'};
+    }
+    if (!trimmed.endsWith('.play()')) {
+      return {'valid': false, 'error': 'Code should end with .play()'};
+    }
+    // Basic bracket matching
+    int parens = 0, brackets = 0, braces = 0;
+    for (final char in trimmed.runes) {
+      switch (String.fromCharCode(char)) {
+        case '(': parens++; break;
+        case ')': parens--; break;
+        case '[': brackets++; break;
+        case ']': brackets--; break;
+        case '{': braces++; break;
+        case '}': braces--; break;
+      }
+      if (parens < 0 || brackets < 0 || braces < 0) {
+        return {'valid': false, 'error': 'Unmatched brackets'};
+      }
+    }
+    if (parens != 0 || brackets != 0 || braces != 0) {
+      return {'valid': false, 'error': 'Unmatched brackets'};
+    }
+    return {'valid': true, 'error': null};
+  }
 }

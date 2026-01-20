@@ -291,6 +291,29 @@ class LocalServer {
       sendToFlutter('FlutterBridge', 'stopped');
     };
 
+    // Validate code without executing it
+    window.validateCode = function(code) {
+      try {
+        // Try to parse as JavaScript using Function constructor
+        new Function(code);
+
+        // Basic Strudel checks
+        const trimmed = code.trim();
+        if (!trimmed) {
+          return { valid: false, error: 'Code is empty' };
+        }
+
+        // Should end with .play() for Strudel
+        if (!trimmed.endsWith('.play()')) {
+          return { valid: false, error: 'Code should end with .play()' };
+        }
+
+        return { valid: true, error: null };
+      } catch (e) {
+        return { valid: false, error: e.message };
+      }
+    };
+
     // Start loading immediately
     loadStrudel();
   </script>
