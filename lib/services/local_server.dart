@@ -241,12 +241,18 @@ class LocalServer {
       }
     };
 
+    // Store last code for resume functionality
+    let lastCode = null;
+
     window.updateCode = async function(code) {
       try {
         if (!ready && !await loadStrudel()) return false;
 
         // Stop previous pattern
         if (typeof hush === 'function') hush();
+
+        // Store code for resume
+        lastCode = code;
 
         // Evaluate code - initStrudel makes functions available globally
         // The generated code should end with .play() which starts playback
@@ -264,14 +270,24 @@ class LocalServer {
       }
     };
 
-    window.playAudio = function() {
-      setStatus('Playing');
-      sendToFlutter('FlutterBridge', 'playing');
+    window.playAudio = async function() {
+      // Resume by re-evaluating the last code
+      if (lastCode) {
+        try {
+          await eval(lastCode);
+          setStatus('Playing!');
+          sendToFlutter('FlutterBridge', 'playing');
+        } catch (e) {
+          setStatus('Resume error: ' + e.message, true);
+        }
+      } else {
+        setStatus('No pattern to resume');
+      }
     };
 
     window.stopAll = function() {
       if (typeof hush === 'function') hush();
-      setStatus('Stopped');
+      setStatus('Paused');
       sendToFlutter('FlutterBridge', 'stopped');
     };
 

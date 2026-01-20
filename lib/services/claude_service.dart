@@ -31,7 +31,7 @@ class ClaudeService {
       },
       body: jsonEncode({
         'model': 'claude-sonnet-4-20250514',
-        'max_tokens': 1024,
+        'max_tokens': 2048,
         'messages': [
           {'role': 'user', 'content': prompt}
         ],
@@ -57,7 +57,9 @@ class ClaudeService {
     final contextStr = context.toString();
     final hasExistingCode = currentCode.isNotEmpty;
 
-    return '''You are a Strudel.cc live coding expert. ${hasExistingCode ? 'Modify the existing' : 'Generate'} Strudel patterns based on the user's musical choices.
+    final stepCount = _countSteps(context);
+
+    return '''You are a Strudel.cc expert composer. Your job is to BUILD UP music by adding new layers with each user choice.
 
 ${hasExistingCode ? '''Current code:
 ```javascript
@@ -68,43 +70,40 @@ $currentCode
 $contextStr
 
 Latest choice: ${latestCategory.displayName}: $latestChoice
+Current layer count: approximately $stepCount
 
-Rules:
-1. Output ONLY valid Strudel.cc code inside a code block, no explanations
-2. ${hasExistingCode ? 'Evolve the pattern naturally based on the new choice - don\'t restart from scratch' : 'Create an interesting initial pattern'}
-3. CRITICAL: String literals have NO methods! Always wrap in note() or s() FIRST, then chain methods
-   WRONG: "c3 e3 g3".slow(2)
-   RIGHT: note("c3 e3 g3").slow(2)
-4. Always end the main pattern chain with .play() to start playback
-5. Keep patterns musical and cohesive
-6. Match the mood and energy level specified
-7. Use .cps(tempo/120/2) to set tempo (extract BPM number from tempo choice)
-8. Use sounds: piano, sawtooth, square, triangle, sine, bd, sd, hh, cp, oh, lt, mt, ht, rim
-9. Keep code concise (5-15 lines)
-10. Use stack() to layer multiple patterns
-11. Add effects like .lpf(), .hpf(), .delay(), .room() for texture
+CRITICAL SYNTAX RULES:
+- String literals have NO methods! Always wrap in note() or s() FIRST
+- WRONG: "c3 e3".slow(2)
+- RIGHT: note("c3 e3").slow(2)
+- Always end with .play()
 
-Example patterns:
+${hasExistingCode ? '''IMPORTANT - ADDITIVE BUILDING:
+Keep ALL existing layers from the current code and ADD 1-2 new layers based on the latest choice.
+Do NOT remove or significantly change existing layers - only add to them!
+The music should grow richer and more complex with each selection.
+''' : '''STARTING FRESH:
+Create a foundation with 2-3 layers to start. Keep it simple but interesting.
+'''}
 
-Ambient:
-```javascript
-stack(
-  note("c3 eb3 g3 bb3").slow(4).s("sine").decay(2).sustain(0.8).room(0.8),
-  note("c2").slow(8).s("triangle").gain(0.3)
-).cps(60/120/2).play()
-```
+LAYER IDEAS (add based on context):
+- Bass: note("c1 ~ c1 eb1").slow(2).s("sawtooth").lpf(300).gain(0.6)
+- Kick: s("bd*4").gain(0.8)
+- Snare: s("~ sd ~ sd").gain(0.6).room(0.2)
+- Hats: s("hh*8").gain(0.3)
+- Open hat: s("~ ~ ~ oh").gain(0.25).room(0.4)
+- Chords: note("<c3 eb3 g3> <bb2 d3 f3>").slow(4).s("sine").room(0.5).gain(0.4)
+- Melody: note("c4 eb4 g4 bb4").slow(3).s("triangle").gain(0.35)
+- Arp: note("c3 eb3 g3 bb3 g3 eb3").fast(2).s("square").lpf(1500).gain(0.2)
+- Pad: note("c2 eb2 g2").slow(8).s("sine").decay(4).sustain(0.9).room(0.7).gain(0.3)
+- Percussion: s("rim*2 ~ cp ~").gain(0.3).delay(0.3)
+- Texture: s("hh*16").gain(0.1).hpf(8000).delay(0.5).room(0.8)
 
-Techno:
-```javascript
-stack(
-  s("bd*4").gain(0.9),
-  s("~ hh*2 ~ hh*3").gain(0.4).delay(0.3),
-  s("~ ~ cp ~").room(0.2),
-  note("c2 ~ c2 c2").fast(2).s("sawtooth").lpf(600).decay(0.1)
-).cps(130/120/2).play()
-```
+Use different .slow() values (3,4,5,7,8) so layers phase and evolve naturally.
 
-Generate the code now:''';
+Available sounds: piano, sawtooth, square, triangle, sine, bd, sd, hh, cp, oh, lt, mt, ht, rim
+
+Output ONLY a code block. ${hasExistingCode ? 'Add 1-2 new layers to the existing stack.' : 'Start with 2-3 foundation layers.'}''';
   }
 
   String _extractCode(String response) {
@@ -116,6 +115,17 @@ Generate the code now:''';
     }
 
     return response.trim();
+  }
+
+  int _countSteps(MusicContext context) {
+    int count = 0;
+    if (context.genre != null) count++;
+    if (context.tempo != null) count++;
+    if (context.mood != null) count++;
+    if (context.instruments != null) count++;
+    if (context.texture != null) count++;
+    if (context.energy != null) count++;
+    return count;
   }
 }
 
