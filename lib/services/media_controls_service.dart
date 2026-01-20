@@ -9,6 +9,7 @@ class MediaControlsService {
   static VoidCallback? onPause;
   static VoidCallback? onPlayPause;
   static VoidCallback? onNext;
+  static VoidCallback? onPrevious;
 
   static bool _initialized = false;
 
@@ -30,6 +31,9 @@ class MediaControlsService {
           break;
         case 'next':
           onNext?.call();
+          break;
+        case 'previous':
+          onPrevious?.call();
           break;
       }
     });

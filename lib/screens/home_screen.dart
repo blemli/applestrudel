@@ -100,12 +100,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     };
 
     MediaControlsService.onNext = () {
-      if (!_isDirty) {
-        ref.read(idleTimerProvider.notifier).forceAutoSelect();
-      }
+      _goForwardOrAutoSelect();
+    };
+
+    MediaControlsService.onPrevious = () {
+      _goBackInHistory();
+    };
+
+    // Set up history navigation callback
+    ref.read(strudelProvider.notifier).onHistoryNavigate = () {
+      // Trigger play when navigating history
+      _webViewKey.currentState?.play();
     };
 
     MediaControlsService.initialize();
+  }
+
+  void _goToHistoryIndex(int index) {
+    // Discard dirty edits when navigating history
+    if (_isDirty) {
+      _discardChanges();
+    }
+    ref.read(strudelProvider.notifier).goToHistoryIndex(index);
+  }
+
+  void _goBackInHistory() {
+    final notifier = ref.read(strudelProvider.notifier);
+    if (notifier.canGoBack) {
+      if (_isDirty) {
+        _discardChanges();
+      }
+      notifier.goBack();
+    }
+  }
+
+  void _goForwardOrAutoSelect() {
+    final notifier = ref.read(strudelProvider.notifier);
+    if (notifier.canGoForward) {
+      if (_isDirty) {
+        _discardChanges();
+      }
+      notifier.goForward();
+    } else if (!_isDirty) {
+      ref.read(idleTimerProvider.notifier).forceAutoSelect();
+    }
   }
 
   void _onCodeChanged() {
@@ -242,9 +280,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           return KeyEventResult.handled;
         }
 
-        // Handle next track -> force auto-selection
+        // Handle next track -> go forward or auto-select
         if (event.logicalKey == LogicalKeyboardKey.mediaTrackNext) {
-          ref.read(idleTimerProvider.notifier).forceAutoSelect();
+          _goForwardOrAutoSelect();
+          return KeyEventResult.handled;
+        }
+
+        // Handle previous track -> go back in history
+        if (event.logicalKey == LogicalKeyboardKey.mediaTrackPrevious) {
+          _goBackInHistory();
           return KeyEventResult.handled;
         }
 
@@ -289,7 +333,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           // Main content
           SafeArea(
-            child: Row(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 28), // Space for macOS window buttons
+              child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Left side - Recipe Steps + Settings at bottom
@@ -315,8 +361,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ],
                           ),
                           child: RecipeSteps(
-                            musicContext: strudelState.context,
+                            history: strudelState.history,
+                            currentIndex: strudelState.currentHistoryIndex,
                             isLoading: strudelState.isLoading,
+                            onStepTap: _goToHistoryIndex,
                           ),
                         ),
                       ),
@@ -400,6 +448,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ],
             ),
+          ),
           ),
 
           // Strudel WebView for audio engine (hidden)

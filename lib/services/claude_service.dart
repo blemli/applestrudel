@@ -3,15 +3,17 @@ import 'package:http/http.dart' as http;
 import '../models/strudel_state.dart';
 import '../models/category.dart';
 
-/// Result from Claude API including code and cost
+/// Result from Claude API including code, description, and cost
 class ClaudeResult {
   final String code;
+  final String description;
   final double costUsd;
   final int inputTokens;
   final int outputTokens;
 
   ClaudeResult({
     required this.code,
+    required this.description,
     required this.costUsd,
     required this.inputTokens,
     required this.outputTokens,
@@ -74,8 +76,11 @@ class ClaudeService {
     final outputCost = (outputTokens / 1000000) * _outputPricePerMillion;
     final totalCost = inputCost + outputCost;
 
+    final parsed = _parseResponse(content);
+
     return ClaudeResult(
-      code: _extractCode(content),
+      code: parsed['code']!,
+      description: parsed['description']!,
       costUsd: totalCost,
       inputTokens: inputTokens,
       outputTokens: outputTokens,
@@ -137,7 +142,42 @@ Use different .slow() values (3,4,5,7,8) so layers phase and evolve naturally.
 
 Available sounds: piano, sawtooth, square, triangle, sine, bd, sd, hh, cp, oh, lt, mt, ht, rim
 
-Output ONLY a code block. ${hasExistingCode ? 'Add 1-2 new layers to the existing stack.' : 'Start with 2-3 foundation layers.'}''';
+Output a JSON object with:
+- "code": The Strudel code
+- "description": A short 3-5 word recipe step description
+
+Example descriptions: "Added punchy kick drum", "Slowed tempo to 80bpm", "Layered ambient pads", "Funky bassline groove"
+${hasExistingCode ? 'Add 1-2 new layers to the existing stack.' : 'For first generation, describe the style/genre foundation.'}
+
+Response format:
+{"code": "...", "description": "..."}''';
+  }
+
+  Map<String, String> _parseResponse(String response) {
+    // Try to parse as JSON first
+    try {
+      // Find JSON object in response (may be wrapped in markdown)
+      final jsonRegex = RegExp(r'\{[\s\S]*?"code"[\s\S]*?"description"[\s\S]*?\}');
+      final jsonMatch = jsonRegex.firstMatch(response);
+
+      if (jsonMatch != null) {
+        final jsonStr = jsonMatch.group(0)!;
+        final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
+        return {
+          'code': (parsed['code'] as String).trim(),
+          'description': (parsed['description'] as String).trim(),
+        };
+      }
+    } catch (_) {
+      // Fall through to legacy parsing
+    }
+
+    // Fallback: extract code block and generate description
+    final code = _extractCode(response);
+    return {
+      'code': code,
+      'description': 'Musical creation',
+    };
   }
 
   String _extractCode(String response) {

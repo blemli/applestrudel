@@ -79,8 +79,12 @@ class AppDelegate: FlutterAppDelegate {
       return .success
     }
 
-    // Disable previous track (as requested)
-    commandCenter.previousTrackCommand.isEnabled = false
+    // Previous track command -> go back one step
+    commandCenter.previousTrackCommand.isEnabled = true
+    commandCenter.previousTrackCommand.addTarget { [weak self] _ in
+      self?.mediaControlsChannel?.invokeMethod("previous", arguments: nil)
+      return .success
+    }
 
     // Set initial now playing info
     updateNowPlaying(title: "Apple Strudel", artist: "AI Music Composer")

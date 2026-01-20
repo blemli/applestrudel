@@ -4,19 +4,21 @@ import '../models/strudel_state.dart';
 
 /// Displays the musical choices as cooking steps in a recipe
 class RecipeSteps extends StatelessWidget {
-  final MusicContext musicContext;
+  final List<HistoryEntry> history;
+  final int currentIndex;
   final bool isLoading;
+  final void Function(int)? onStepTap;
 
   const RecipeSteps({
     super.key,
-    required this.musicContext,
+    required this.history,
+    required this.currentIndex,
     this.isLoading = false,
+    this.onStepTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final steps = _buildSteps();
-
     return Container(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -36,18 +38,23 @@ class RecipeSteps extends StatelessWidget {
 
           // Steps list
           Expanded(
-            child: steps.isEmpty
+            child: history.isEmpty
                 ? _buildEmptyState()
                 : ListView.builder(
-                    itemCount: steps.length + (isLoading ? 1 : 0),
+                    itemCount: history.length + (isLoading ? 1 : 0),
                     itemBuilder: (ctx, index) {
-                      if (index == steps.length && isLoading) {
-                        return _buildLoadingStep(steps.length + 1);
+                      if (index == history.length && isLoading) {
+                        return _buildLoadingStep(history.length + 1);
                       }
-                      return _buildStepItem(
+                      final entry = history[index];
+                      final isFuture = index > currentIndex;
+                      final isCurrent = index == currentIndex;
+                      return _buildHistoryStepItem(
                         index + 1,
-                        steps[index].category,
-                        steps[index].value,
+                        entry.description,
+                        isFuture: isFuture,
+                        isCurrent: isCurrent,
+                        onTap: onStepTap != null ? () => onStepTap!(index) : null,
                       );
                     },
                   ),
@@ -90,63 +97,85 @@ class RecipeSteps extends StatelessWidget {
     );
   }
 
-  Widget _buildStepItem(int number, String category, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Step number with hand-drawn circle
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: CookbookColors.inkBrown,
-                width: 2,
-              ),
-            ),
-            child: Center(
-              child: Text(
-                '$number',
-                style: CookbookFonts.handwriting.copyWith(
-                  fontSize: 18,
-                  color: CookbookColors.inkBrown,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Step content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildHistoryStepItem(
+    int number,
+    String description, {
+    required bool isFuture,
+    required bool isCurrent,
+    VoidCallback? onTap,
+  }) {
+    final opacity = isFuture ? 0.4 : 1.0;
+    final numberColor = isFuture
+        ? CookbookColors.textMuted
+        : isCurrent
+            ? CookbookColors.pencilOrange
+            : CookbookColors.inkBrown;
+    final textColor = isFuture
+        ? CookbookColors.textMuted
+        : CookbookColors.inkBlue;
+    final borderColor = isCurrent
+        ? CookbookColors.pencilOrange
+        : isFuture
+            ? CookbookColors.textMuted
+            : CookbookColors.inkBrown;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: Opacity(
+          opacity: opacity,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  _formatCategory(category),
-                  style: CookbookFonts.body.copyWith(
-                    fontSize: 12,
-                    color: CookbookColors.textMuted,
+                // Step number with hand-drawn circle
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isCurrent
+                        ? CookbookColors.pencilOrange.withValues(alpha: 0.15)
+                        : null,
+                    border: Border.all(
+                      color: borderColor,
+                      width: isCurrent ? 3 : 2,
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '$number',
+                      style: CookbookFonts.handwriting.copyWith(
+                        fontSize: 18,
+                        color: numberColor,
+                        fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: CookbookFonts.cursive.copyWith(
-                    fontSize: 20,
-                    color: CookbookColors.inkBlue,
+                const SizedBox(width: 12),
+                // Step content
+                Expanded(
+                  child: Text(
+                    description,
+                    style: CookbookFonts.cursive.copyWith(
+                      fontSize: 18,
+                      color: textColor,
+                    ),
                   ),
                 ),
+                // Checkmark (only for non-future steps)
+                if (!isFuture)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: _HandDrawnCheckmark(size: 20),
+                  ),
               ],
             ),
           ),
-          // Checkmark
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: _HandDrawnCheckmark(size: 20),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -194,56 +223,6 @@ class RecipeSteps extends StatelessWidget {
     );
   }
 
-  String _formatCategory(String category) {
-    switch (category.toLowerCase()) {
-      case 'genre':
-        return 'Style of music';
-      case 'tempo':
-        return 'Speed & rhythm';
-      case 'mood':
-        return 'Feeling & vibe';
-      case 'instruments':
-        return 'Sound ingredients';
-      case 'texture':
-        return 'Layering & density';
-      case 'energy':
-        return 'Intensity level';
-      default:
-        return category;
-    }
-  }
-
-  List<_RecipeStep> _buildSteps() {
-    final steps = <_RecipeStep>[];
-
-    if (musicContext.genre != null) {
-      steps.add(_RecipeStep('genre', musicContext.genre!));
-    }
-    if (musicContext.tempo != null) {
-      steps.add(_RecipeStep('tempo', musicContext.tempo!));
-    }
-    if (musicContext.mood != null) {
-      steps.add(_RecipeStep('mood', musicContext.mood!));
-    }
-    if (musicContext.instruments != null) {
-      steps.add(_RecipeStep('instruments', musicContext.instruments!));
-    }
-    if (musicContext.texture != null) {
-      steps.add(_RecipeStep('texture', musicContext.texture!));
-    }
-    if (musicContext.energy != null) {
-      steps.add(_RecipeStep('energy', musicContext.energy!));
-    }
-
-    return steps;
-  }
-}
-
-class _RecipeStep {
-  final String category;
-  final String value;
-
-  _RecipeStep(this.category, this.value);
 }
 
 class _HandDrawnCheckmark extends StatelessWidget {

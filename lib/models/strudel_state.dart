@@ -1,5 +1,19 @@
 import 'category.dart';
 
+class HistoryEntry {
+  final String code;
+  final String description;
+  final MusicContext context;
+  final DateTime timestamp;
+
+  const HistoryEntry({
+    required this.code,
+    required this.description,
+    required this.context,
+    required this.timestamp,
+  });
+}
+
 class MusicContext {
   final String? genre;
   final String? tempo;
@@ -106,7 +120,8 @@ class StrudelState {
   final bool isLoading;
   final String? error;
   final MusicContext context;
-  final List<String> codeHistory;
+  final List<HistoryEntry> history;
+  final int currentHistoryIndex;
 
   const StrudelState({
     this.code = '',
@@ -114,8 +129,11 @@ class StrudelState {
     this.isLoading = false,
     this.error,
     this.context = MusicContext.empty,
-    this.codeHistory = const [],
+    this.history = const [],
+    this.currentHistoryIndex = -1,
   });
+
+  bool get isViewingPast => history.isNotEmpty && currentHistoryIndex < history.length - 1;
 
   StrudelState copyWith({
     String? code,
@@ -123,7 +141,8 @@ class StrudelState {
     bool? isLoading,
     String? error,
     MusicContext? context,
-    List<String>? codeHistory,
+    List<HistoryEntry>? history,
+    int? currentHistoryIndex,
     bool clearError = false,
   }) {
     return StrudelState(
@@ -132,19 +151,8 @@ class StrudelState {
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
       context: context ?? this.context,
-      codeHistory: codeHistory ?? this.codeHistory,
-    );
-  }
-
-  StrudelState withNewCode(String newCode) {
-    final newHistory = [...codeHistory, code].where((c) => c.isNotEmpty).toList();
-    if (newHistory.length > 10) {
-      newHistory.removeAt(0);
-    }
-    return copyWith(
-      code: newCode,
-      codeHistory: newHistory,
-      clearError: true,
+      history: history ?? this.history,
+      currentHistoryIndex: currentHistoryIndex ?? this.currentHistoryIndex,
     );
   }
 
